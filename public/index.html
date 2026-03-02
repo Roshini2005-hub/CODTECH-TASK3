@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>CollabDocs — Real-Time Collaboration</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet"/>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f0f13;
+      --surface: #17171f;
+      --surface2: #1e1e2a;
+      --border: #2a2a3a;
+      --accent: #7c6af7;
+      --accent2: #f7c56a;
+      --text: #e8e8f0;
+      --muted: #6b6b80;
+      --success: #4ecdc4;
+      --danger: #ff6b6b;
+    }
+
+    body {
+      font-family: 'Syne', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ===== LANDING SCREEN ===== */
+    #landing {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      background: radial-gradient(ellipse at 30% 20%, #1a1040 0%, var(--bg) 60%),
+                  radial-gradient(ellipse at 80% 80%, #0d2030 0%, transparent 50%);
+      gap: 2rem;
+      padding: 2rem;
+    }
+
+    .landing-logo {
+      font-size: 3.5rem;
+      font-weight: 800;
+      letter-spacing: -2px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      animation: fadeUp 0.8s ease both;
+    }
+
+    .landing-sub {
+      color: var(--muted);
+      font-family: 'Space Mono', monospace;
+      font-size: 0.85rem;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      animation: fadeUp 0.8s 0.1s ease both;
+    }
+
+    .landing-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 2.5rem;
+      width: 100%;
+      max-width: 420px;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      animation: fadeUp 0.8s 0.2s ease both;
+    }
+
+    .landing-card h2 {
+      font-size: 1.3rem;
+      font-weight: 600;
+      margin-bottom: 0.5rem;
+    }
+
+    input {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.85rem 1rem;
+      color: var(--text);
+      font-family: 'Syne', sans-serif;
+      font-size: 1rem;
+      outline: none;
+      transition: border 0.2s;
+      width: 100%;
+    }
+
+    input:focus { border-color: var(--accent); }
+    input::placeholder { color: var(--muted); }
+
+    .btn {
+      padding: 0.85rem 1.5rem;
+      border-radius: 10px;
+      border: none;
+      font-family: 'Syne', sans-serif;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      letter-spacing: 0.5px;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), #9c8af7);
+      color: white;
+    }
+
+    .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 8px 25px rgba(124,106,247,0.4); }
+
+    .btn-secondary {
+      background: var(--surface2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-secondary:hover { border-color: var(--accent); }
+
+    .divider {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+
+    .divider::before, .divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    /* ===== MAIN APP ===== */
+    #app { display: none; flex-direction: column; height: 100vh; }
+
+    /* Toolbar */
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      padding: 0.75rem 1.5rem;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .toolbar-logo {
+      font-size: 1.2rem;
+      font-weight: 800;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      white-space: nowrap;
+    }
+
+    #doc-title {
+      flex: 1;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 0.4rem 0.75rem;
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--text);
+      font-family: 'Syne', sans-serif;
+      max-width: 300px;
+    }
+
+    #doc-title:hover { border-color: var(--border); background: var(--surface2); }
+    #doc-title:focus { border-color: var(--accent); background: var(--surface2); outline: none; }
+
+    .doc-id-badge {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.7rem;
+      color: var(--muted);
+      background: var(--surface2);
+      padding: 0.3rem 0.6rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+
+    .users-bar {
+      display: flex;
+      align-items: center;
+      gap: -4px;
+      margin-left: auto;
+    }
+
+    .user-avatar {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 2px solid var(--bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.7rem;
+      font-weight: 700;
+      margin-left: -6px;
+      text-transform: uppercase;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      background: var(--success);
+      border-radius: 50%;
+      animation: pulse 2s infinite;
+    }
+
+    .share-btn {
+      padding: 0.4rem 1rem;
+      font-size: 0.85rem;
+    }
+
+    /* Main layout */
+    .main-layout {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* Editor */
+    .editor-container {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+      overflow: hidden;
+    }
+
+    .editor-toolbar {
+      display: flex;
+      gap: 0.5rem;
+      padding: 0.5rem 1.5rem;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .format-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      padding: 0.3rem 0.6rem;
+      font-size: 0.85rem;
+      cursor: pointer;
+      font-family: 'Space Mono', monospace;
+      transition: all 0.15s;
+    }
+
+    .format-btn:hover { background: var(--surface2); border-color: var(--accent); }
+
+    #editor {
+      flex: 1;
+      width: 100%;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text);
+      font-family: 'Space Mono', monospace;
+      font-size: 0.95rem;
+      line-height: 1.8;
+      padding: 2rem 3rem;
+      resize: none;
+      overflow-y: auto;
+    }
+
+    #editor::placeholder { color: var(--muted); }
+
+    .editor-footer {
+      padding: 0.4rem 1.5rem;
+      font-size: 0.75rem;
+      color: var(--muted);
+      font-family: 'Space Mono', monospace;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      width: 280px;
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+    }
+
+    .sidebar-tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sidebar-tab {
+      flex: 1;
+      padding: 0.75rem;
+      text-align: center;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      color: var(--muted);
+      transition: all 0.2s;
+      border-bottom: 2px solid transparent;
+    }
+
+    .sidebar-tab.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+
+    .tab-content { display: none; flex: 1; flex-direction: column; overflow: hidden; }
+    .tab-content.active { display: flex; }
+
+    /* Users panel */
+    .users-list {
+      padding: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      overflow-y: auto;
+    }
+
+    .user-item {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.6rem 0.75rem;
+      border-radius: 8px;
+      background: var(--surface2);
+      font-size: 0.85rem;
+    }
+
+    .user-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+    /* Chat panel */
+    .chat-messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+
+    .chat-msg {
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+    }
+
+    .chat-msg-header {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.75rem;
+    }
+
+    .chat-msg-name { font-weight: 700; }
+    .chat-msg-time { color: var(--muted); font-family: 'Space Mono', monospace; }
+
+    .chat-msg-text {
+      font-size: 0.85rem;
+      color: var(--text);
+      background: var(--surface2);
+      padding: 0.5rem 0.75rem;
+      border-radius: 0 8px 8px 8px;
+      line-height: 1.5;
+    }
+
+    .chat-input-area {
+      padding: 0.75rem;
+      border-top: 1px solid var(--border);
+      display: flex;
+      gap: 0.5rem;
+    }
+
+    .chat-input-area input { flex: 1; font-size: 0.85rem; padding: 0.6rem 0.75rem; }
+
+    .send-btn {
+      background: var(--accent);
+      border: none;
+      border-radius: 8px;
+      color: white;
+      padding: 0.6rem 0.9rem;
+      cursor: pointer;
+      font-size: 1rem;
+      transition: all 0.2s;
+    }
+
+    .send-btn:hover { background: #9c8af7; }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 2rem;
+      left: 50%;
+      transform: translateX(-50%) translateY(100px);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.75rem 1.5rem;
+      font-size: 0.85rem;
+      z-index: 999;
+      transition: transform 0.3s ease;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .toast.show { transform: translateX(-50%) translateY(0); }
+    .toast.success { border-color: var(--success); }
+    .toast.info { border-color: var(--accent); }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+  </style>
+</head>
+<body>
+
+<!-- LANDING SCREEN -->
+<div id="landing">
+  <div class="landing-logo">CollabDocs</div>
+  <div class="landing-sub">Real-Time Collaboration Tool</div>
+
+  <div class="landing-card">
+    <h2>Start Collaborating</h2>
+    <input type="text" id="username-input" placeholder="Your name (e.g. Alice)" maxlength="20"/>
+
+    <button class="btn btn-primary" onclick="createNewDoc()">📄 Create New Document</button>
+
+    <div class="divider">or join existing</div>
+
+    <input type="text" id="doc-id-input" placeholder="Enter Document ID"/>
+    <button class="btn btn-secondary" onclick="joinDoc()">🔗 Join Document</button>
+  </div>
+</div>
+
+<!-- MAIN APP -->
+<div id="app">
+  <!-- Toolbar -->
+  <div class="toolbar">
+    <div class="toolbar-logo">CollabDocs</div>
+    <input type="text" id="doc-title" value="Untitled Document" />
+    <span class="doc-id-badge" id="doc-id-display"></span>
+    <div class="status-dot" title="Live"></div>
+    <div class="users-bar" id="users-bar"></div>
+    <button class="btn btn-secondary share-btn" onclick="copyShareLink()">🔗 Share</button>
+    <button class="btn btn-secondary share-btn" onclick="leaveDoc()">← Leave</button>
+  </div>
+
+  <!-- Main Layout -->
+  <div class="main-layout">
+    <!-- Editor -->
+    <div class="editor-container">
+      <div class="editor-toolbar">
+        <button class="format-btn" onclick="insertText('**', '**')"><b>B</b></button>
+        <button class="format-btn" onclick="insertText('_', '_')"><i>I</i></button>
+        <button class="format-btn" onclick="insertText('# ', '')">H1</button>
+        <button class="format-btn" onclick="insertText('## ', '')">H2</button>
+        <button class="format-btn" onclick="insertText('- ', '')">List</button>
+        <button class="format-btn" onclick="insertText('```\n', '\n```')">Code</button>
+        <button class="format-btn" onclick="insertText('> ', '')">Quote</button>
+      </div>
+      <textarea id="editor" placeholder="Start typing... your collaborators will see changes in real time ✨"></textarea>
+      <div class="editor-footer">
+        <span id="word-count">0 words</span>
+        <span id="last-saved">Not saved yet</span>
+      </div>
+    </div>
+
+    <!-- Sidebar -->
+    <div class="sidebar">
+      <div class="sidebar-tabs">
+        <div class="sidebar-tab active" onclick="switchTab('users')">👥 Users</div>
+        <div class="sidebar-tab" onclick="switchTab('chat')">💬 Chat</div>
+      </div>
+
+      <div class="tab-content active" id="tab-users">
+        <div class="users-list" id="users-list"></div>
+      </div>
+
+      <div class="tab-content" id="tab-chat">
+        <div class="chat-messages" id="chat-messages"></div>
+        <div class="chat-input-area">
+          <input type="text" id="chat-input" placeholder="Type a message..." onkeydown="if(event.key==='Enter') sendMessage()"/>
+          <button class="send-btn" onclick="sendMessage()">➤</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+  const socket = io();
+  let currentDocId = null;
+  let currentUsername = "Anonymous";
+  let isUpdating = false;
+
+  // Check URL for doc ID
+  const urlParams = new URLSearchParams(window.location.search);
+  const urlDocId = urlParams.get("doc");
+  if (urlDocId) {
+    document.getElementById("doc-id-input").value = urlDocId;
+  }
+
+  function createNewDoc() {
+    const username = document.getElementById("username-input").value.trim() || "Anonymous";
+    fetch("/api/new-document")
+      .then(r => r.json())
+      .then(data => enterApp(data.docId, username));
+  }
+
+  function joinDoc() {
+    const docId = document.getElementById("doc-id-input").value.trim();
+    const username = document.getElementById("username-input").value.trim() || "Anonymous";
+    if (!docId) { showToast("⚠️ Please enter a Document ID", "info"); return; }
+    enterApp(docId, username);
+  }
+
+  function enterApp(docId, username) {
+    currentDocId = docId;
+    currentUsername = username;
+
+    document.getElementById("landing").style.display = "none";
+    document.getElementById("app").style.display = "flex";
+    document.getElementById("doc-id-display").textContent = "ID: " + docId;
+
+    history.pushState({}, "", "?doc=" + docId);
+
+    socket.emit("join-document", { docId, username });
+  }
+
+  function leaveDoc() {
+    window.location.href = "/";
+  }
+
+  // Load document
+  socket.on("load-document", (doc) => {
+    document.getElementById("editor").value = doc.content;
+    document.getElementById("doc-title").value = doc.title;
+    updateWordCount();
+  });
+
+  // Receive text changes
+  socket.on("receive-changes", ({ content }) => {
+    isUpdating = true;
+    const editor = document.getElementById("editor");
+    const pos = editor.selectionStart;
+    editor.value = content;
+    editor.selectionStart = editor.selectionEnd = pos;
+    isUpdating = false;
+    updateWordCount();
+    updateLastSaved();
+  });
+
+  // Title updated
+  socket.on("title-updated", ({ title }) => {
+    document.getElementById("doc-title").value = title;
+  });
+
+  // Users updated
+  socket.on("users-updated", (users) => {
+    updateUsersList(users);
+    updateUsersBar(users);
+  });
+
+  socket.on("user-joined", ({ username, users }) => {
+    showToast(`✅ ${username} joined`, "success");
+    updateUsersList(users);
+    updateUsersBar(users);
+  });
+
+  socket.on("user-left", ({ username, users }) => {
+    showToast(`👋 ${username} left`, "info");
+    updateUsersList(users);
+    updateUsersBar(users);
+  });
+
+  // Chat
+  socket.on("receive-message", (msg) => {
+    appendMessage(msg);
+  });
+
+  // Editor events
+  document.getElementById("editor").addEventListener("input", () => {
+    if (isUpdating) return;
+    const content = document.getElementById("editor").value;
+    socket.emit("text-change", { docId: currentDocId, content });
+    updateWordCount();
+    updateLastSaved();
+  });
+
+  document.getElementById("doc-title").addEventListener("input", () => {
+    const title = document.getElementById("doc-title").value;
+    socket.emit("title-change", { docId: currentDocId, title });
+  });
+
+  function updateUsersList(users) {
+    const list = document.getElementById("users-list");
+    list.innerHTML = users.map(u => `
+      <div class="user-item">
+        <div class="user-dot" style="background:${u.color}"></div>
+        <span>${u.username}${u.username === currentUsername ? " (you)" : ""}</span>
+      </div>
+    `).join("");
+  }
+
+  function updateUsersBar(users) {
+    const bar = document.getElementById("users-bar");
+    bar.innerHTML = users.slice(0, 4).map(u => `
+      <div class="user-avatar" style="background:${u.color};color:#fff" title="${u.username}">
+        ${u.username.charAt(0)}
+      </div>
+    `).join("");
+  }
+
+  function appendMessage(msg) {
+    const container = document.getElementById("chat-messages");
+    const time = new Date(msg.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const div = document.createElement("div");
+    div.className = "chat-msg";
+    div.innerHTML = `
+      <div class="chat-msg-header">
+        <span class="chat-msg-name">${msg.username}</span>
+        <span class="chat-msg-time">${time}</span>
+      </div>
+      <div class="chat-msg-text">${msg.message}</div>
+    `;
+    container.appendChild(div);
+    container.scrollTop = container.scrollHeight;
+  }
+
+  function sendMessage() {
+    const input = document.getElementById("chat-input");
+    const message = input.value.trim();
+    if (!message) return;
+    socket.emit("chat-message", { docId: currentDocId, message, username: currentUsername });
+    input.value = "";
+  }
+
+  function switchTab(tab) {
+    document.querySelectorAll(".sidebar-tab").forEach((t, i) => {
+      t.classList.toggle("active", (i === 0 && tab === "users") || (i === 1 && tab === "chat"));
+    });
+    document.querySelectorAll(".tab-content").forEach(c => c.classList.remove("active"));
+    document.getElementById("tab-" + tab).classList.add("active");
+  }
+
+  function insertText(before, after) {
+    const editor = document.getElementById("editor");
+    const start = editor.selectionStart;
+    const end = editor.selectionEnd;
+    const selected = editor.value.substring(start, end);
+    editor.value = editor.value.substring(0, start) + before + selected + after + editor.value.substring(end);
+    editor.selectionStart = start + before.length;
+    editor.selectionEnd = end + before.length;
+    editor.dispatchEvent(new Event("input"));
+    editor.focus();
+  }
+
+  function updateWordCount() {
+    const text = document.getElementById("editor").value.trim();
+    const words = text ? text.split(/\s+/).length : 0;
+    document.getElementById("word-count").textContent = words + " words";
+  }
+
+  function updateLastSaved() {
+    const now = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    document.getElementById("last-saved").textContent = "Saved at " + now;
+  }
+
+  function copyShareLink() {
+    const link = window.location.href;
+    navigator.clipboard.writeText(link).then(() => showToast("🔗 Link copied! Share it to collaborate", "success"));
+  }
+
+  function showToast(msg, type = "info") {
+    const toast = document.getElementById("toast");
+    toast.textContent = msg;
+    toast.className = "toast " + type + " show";
+    setTimeout(() => toast.classList.remove("show"), 3000);
+  }
+</script>
+</body>
+</html>
